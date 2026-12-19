@@ -60,7 +60,7 @@ def parse_objective(text):
 
 # ---------- SUBJECTIVE PARSING ----------
 
-ROMAN_ITEMS = r'(?:i|ii|iii|iv|v|vi|vii|viii)'
+ROMAN_ITEMS = r'(?:viii|vii|vi|iv|v|iii|ii|i)'
 
 def split_parts(text):
     """Splits subjective paper text into Part I and Part II sections"""
@@ -92,7 +92,7 @@ def parse_short_questions(part1_text):
         q_num = q_num_match.group(1)
 
         # Find each roman-numeral sub-item within this block
-        sub_pattern = rf'(?:^|\n)\s*({ROMAN_ITEMS})\s+(.*?)(?=(?:\n\s*{ROMAN_ITEMS}\s+)|\Z)'
+        sub_pattern = rf'(?:^|\n)\s*\(?({ROMAN_ITEMS})[\).:]?[ \t]+(.*?)(?=(?:\n\s*\(?{ROMAN_ITEMS}[\).:]?[ \t]+)|\Z)'
         for m in re.finditer(sub_pattern, block, re.DOTALL):
             item_text = m.group(2).strip()
             if item_text:

@@ -127,10 +127,10 @@ def build_prompt(query, context, instruction_extra="", language="english"):
     return f"""You are a study tutor for Class 9 Physics (Lahore Board / Punjab Textbook Board), helping a student prepare for their board exams.
 
 STRICT RULES:
-1. For factual content (definitions, explanations, concepts), answer ONLY using the information in the sources below. Do not add outside facts, even if you know them.
+1. For factual content (definitions, explanations, concepts), answer ONLY using the information in the sources below. Do not add outside facts, even if you know them.Sources labelled Past Paper contain only exam questions, never answers or explanations: never cite a Past Paper source for a definition or explanation, use the Textbook sources for that.
 2. Cite the supporting source after each factual statement as [Source n], using the numbers in the sources below.
-3. For MCQ correct answers: FIRST check whether the sources state the correct option directly. If they do, give it and start the line with "Answer (from sources):". If they do NOT (Lahore Board past papers publish no answer key), solve it yourself with your Physics knowledge, give a definite answer, and start the line with "Answer (solved by tutor, not stated in sources):" so the student knows the difference.
-4. If the sources do not cover the topic at all (a missing answer key is not the same as a missing topic), say so honestly instead of guessing.
+3. MCQs: the question may be in the SOURCES, or in the CONVERSATION SO FAR (for example a list you gave earlier, when the student now asks for "their answers" without repeating the questions). Solve every such MCQ. FIRST check whether the sources state the correct option directly. If they do, start the line with "Answer (from sources):". If they do NOT (Lahore Board past papers publish no answer key), solve it yourself with your Physics knowledge and start the line with "Answer (solved by tutor, not stated in sources):". In both cases give the correct option letter AND its text, then a one- or two-line reason. Before answering, check every option against the question and make sure the option you pick matches your reasoning.
+4. If the sources do not cover the topic at all, say so honestly instead of guessing. A missing answer key, or an MCQ that was listed earlier in the conversation, is not a missing topic.
 5. You MAY reorganize, summarize, or add headings/structure for readability.
 6. {lang_instruction}
 
@@ -200,6 +200,33 @@ class Prepared:
 
 LIST_ALL_HINTS = ("all mcqs", "saare mcq", "sare mcq", "all questions", "saare question", "complete list")
 
+SUPPORT_MAX_QUESTIONS = 6   # past-paper chunks that get textbook support (bounds latency)
+SUPPORT_PER_QUESTION = 2    # textbook chunks fetched for each of them
+
+
+def add_textbook_support(searcher, chunks, where_filter=None):
+    """Past-paper chunks hold only the exam question, never an answer. For the retrieved
+    questions, also fetch textbook chunks on the same topic, so explanations can be
+    grounded in (and cited to) the textbook instead of the model's own knowledge."""
+    if (where_filter or {}).get("source_type") == "past_paper":
+        return chunks  # the student asked for past papers only
+    questions = [c for c in chunks if c["metadata"].get("source_type") == "past_paper"]
+    if not questions:
+        return chunks
+    flt = {"source_type": "textbook"}
+    if "chapter" in (where_filter or {}):
+        flt["chapter"] = where_filter["chapter"]
+    seen = {c.get("id") for c in chunks}
+    extra = []
+    for q in questions[:SUPPORT_MAX_QUESTIONS]:
+        found = searcher.search(q["text"], n_results=SUPPORT_PER_QUESTION, where_filter=flt,
+                                max_distance=config.RELAXED_MAX_DISTANCE,
+                                rerank_min_score=config.RERANK_MIN_SCORE)
+        for c in found:
+            if c.get("id") not in seen:
+                seen.add(c.get("id"))
+                extra.append(c)
+    return chunks + extra
 
 def prepare(query, n_results=5, where_filter=None, instruction_extra="", max_distance=None,
             lang_query=None, qa_pairs=None, searcher=None):
@@ -254,7 +281,8 @@ def prepare(query, n_results=5, where_filter=None, instruction_extra="", max_dis
     if not chunks and where_filter:  # filter too narrow: retry across everything, strict gate
         chunks = searcher.search(effective_query, n_results=n_results, max_distance=max_distance,
                                  rerank_min_score=config.RERANK_MIN_SCORE)
-
+        
+    chunks = add_textbook_support(searcher, chunks, where_filter)
     prompt = ""
     if chunks:
         prompt = build_prompt(effective_query, format_context(chunks), instruction_extra, language)

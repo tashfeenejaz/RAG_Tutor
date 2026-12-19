@@ -72,5 +72,6 @@ def get_api_key() -> str:
 def get_client():
     """Create a Gemini client from the environment (imported lazily)."""
     from google import genai
+    from google.genai import types
 
-    return genai.Client(api_key=get_api_key())
+    return genai.Client(api_key=get_api_key(), http_options=types.HttpOptions(timeout=60000))

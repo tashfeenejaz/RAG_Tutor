@@ -125,8 +125,10 @@ def find_textbook_pdfs(data_root="data"):
     return [p for p in data_root.rglob("*.pdf") if p.parent.name.lower() == "textbook"]
 
 
-def process_textbook(pdf_path, output_dir):
-    """Processes a textbook PDF: saves one .txt file per page (easier for chapter tagging later)"""
+def process_textbook(pdf_path, output_dir, workers=5):
+    """Processes a textbook PDF: one .txt per page, OCR'd in parallel (resumable)"""
+    from concurrent.futures import ThreadPoolExecutor
+
     pdf_path = Path(pdf_path)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -135,20 +137,18 @@ def process_textbook(pdf_path, output_dir):
     images = pdf_to_images(pdf_path)
     print(f"  Total pages: {len(images)}")
 
-    for i, img in enumerate(images):
+    def work(i):
         page_num = i + 1
         txt_output = output_dir / f"page_{page_num:03d}.txt"
-
         if txt_output.exists() and txt_output.stat().st_size > 0:
-            print(f"  Skipping page {page_num} — already OCR'd")
-            continue
-
+            return
         print(f"  OCR page {page_num}/{len(images)}...")
-        page_text = ocr_textbook_page(img)
-        txt_output.write_text(page_text, encoding="utf-8")
+        txt_output.write_text(ocr_textbook_page(images[i]), encoding="utf-8")
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        list(ex.map(work, range(len(images))))
 
     print(f"  Done. Saved pages to {output_dir}")
-
 
 if __name__ == "__main__":
     # --- Past papers ---
