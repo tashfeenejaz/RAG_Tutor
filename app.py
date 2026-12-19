@@ -127,7 +127,7 @@ def chat_fn(message, history, chapter_label, source_label, qtype_label):
 with gr.Blocks(title="Pak Edu RAG — Class 9 Physics") as demo:
     gr.Markdown("""
     # 📘 Pak Edu RAG — Class 9 Physics (Lahore Board)
-    Ask questions in English or Hinglish — answers are grounded in the textbook and past papers, with the sources listed under every answer.
+    Ask questions in English or Roman Urdu — answers are grounded in the textbook and past papers, with the sources listed under every answer.
     """)
 
     with gr.Row():
